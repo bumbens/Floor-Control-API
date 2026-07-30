@@ -23,6 +23,10 @@ defmodule FloorControl.FloorServer do
     GenServer.call(server, {:release, user_id})
   end
 
+  def get_holder(server) do
+    GenServer.call(server, :get_holder)
+  end
+
   #
 
   @impl true
@@ -56,5 +60,10 @@ defmodule FloorControl.FloorServer do
   @impl true
   def handle_call({:release, _user_id}, _from, state) do
     {:reply, {:error, :forbidden, state.holder}, state}
+  end
+
+  @impl true
+  def handle_call(:get_holder, _from, state) do
+    {:reply, state, state}
   end
 end

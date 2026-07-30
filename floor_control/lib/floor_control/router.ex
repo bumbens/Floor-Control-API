@@ -7,6 +7,7 @@ defmodule FloorControl.Router do
 
   post "/groups/:group_id/floor" do
     server = {:via, Registry, {FloorRegistry, group_id}}
+
     case conn.body_params do
       %{"userId" => user_id} when is_binary(user_id) and user_id != "" ->
         FloorControl.FloorServer.ensure_started(group_id)
@@ -27,6 +28,19 @@ defmodule FloorControl.Router do
     end
   end
 
+  get "/groups/:group_id/floor" do
+    server = {:via, Registry, {FloorRegistry, group_id}}
+
+    case Registry.lookup(FloorRegistry, group_id) do
+      [] ->
+        send_json(conn, 200, %{holder: nil, priority: 0})
+
+      [{pid, _}] ->
+        holder_info = FloorControl.FloorServer.get_holder(server)
+        send_json(conn, 200, %{holder: holder_info.holder, priority: holder_info.priority})
+    end
+  end
+
   delete "/groups/:group_id/floor/:user_id" do
     server = {:via, Registry, {FloorRegistry, group_id}}
 
@@ -35,7 +49,9 @@ defmodule FloorControl.Router do
         send_json(conn, 200, %{message: "Floor released by #{user_id} for group #{group_id}"})
 
       {:error, :forbidden, _holder} ->
-        send_json(conn, 403, %{message: "User #{user_id} does not hold the floor for group #{group_id}"})
+        send_json(conn, 403, %{
+          message: "User #{user_id} does not hold the floor for group #{group_id}"
+        })
     end
   end
 
