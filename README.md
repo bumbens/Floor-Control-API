@@ -1,5 +1,7 @@
 # Floor Control
 
+[![CI](https://github.com/bumbens/Floor-Control-API/actions/workflows/ci.yml/badge.svg)](https://github.com/bumbens/Floor-Control-API/actions/workflows/ci.yml)
+
 A floor control service for a push-to-talk radio group system, built for the Motorola
 Interview Challenge (Option 2 - coding challenge).
 
@@ -123,3 +125,6 @@ curl http://localhost:8080/groups/group-alpha/floor/history
 ```
 mix test
 ```
+
+Tests also run automatically on every push and pull request via GitHub Actions
+(`.github/workflows/ci.yml`).
