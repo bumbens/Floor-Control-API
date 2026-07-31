@@ -1,0 +1,1 @@
+{application,floor_control,[{modules,['Elixir.FloorControl','Elixir.FloorControl.Application','Elixir.FloorControl.FloorServer','Elixir.FloorControl.Router']},{optional_applications,[]},{applications,[kernel,stdlib,elixir,logger,plug,bandit,jason]},{description,"floor_control"},{registered,[]},{vsn,"0.1.0"},{mod,{'Elixir.FloorControl.Application',[]}}]}.
