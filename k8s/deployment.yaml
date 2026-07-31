@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: floor-control
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: floor-control
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: floor-control
+    spec:
+      containers:
+        - name: floor-control
+          image: floor_control:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"

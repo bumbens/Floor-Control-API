@@ -6,8 +6,8 @@ A floor control service for a push-to-talk radio group system, built for the Mot
 Interview Challenge (Option 2 - coding challenge).
 
 Implements the REST API described in `openapi.yaml`: obtaining and releasing the floor
-for a radio group, plus four bonus features (priority preemption, current-holder lookup,
-automatic floor timeout, and audit history).
+for a radio group, plus six bonus features (priority preemption, current-holder lookup,
+automatic floor timeout, audit history, CI, and Kubernetes deployment).
 
 ## Architecture
 
@@ -95,6 +95,10 @@ curl http://localhost:8080/groups/group-alpha/floor/history
   not preempt (protects an in-progress transmission).
 - **Audit history** - `GET /groups/:groupId/floor/history` returns the list of past
   floor grants for a group (most recent first).
+- **CI** — tests run automatically on every push/PR via GitHub Actions
+  (`.github/workflows/ci.yml`).
+- **Kubernetes deployment** — manifests in `k8s/` for running the service on a local
+  `kind` cluster; see "Running on Kubernetes" below.
 
 ## Known limitations / deliberate trade-offs
 
@@ -118,7 +122,28 @@ curl http://localhost:8080/groups/group-alpha/floor/history
 - **Process restart policy is `:temporary`.** Since state is in-memory only, restarting
   a crashed process would just come back empty, which would misrepresent the floor as
   free. Not auto-restarting is the more honest behavior.
-- GET does not distinguish "never used" from "currently empty." GET /groups/:id/floor returns 200 with a null holder for a group that has never had any activity, the same as for a group that's simply empty right now — there's no separate registry of known groups to tell the two apart. A typo in groupId will silently look like an empty floor rather than a clear error.
+- **GET does not distinguish "never used" from "currently empty."**
+  `GET /groups/:id/floor` returns `200` with a `null` holder for a group that has never
+  had any activity, the same as for a group that's simply empty right now — there's no
+  separate registry of known groups to tell the two apart. A typo in `groupId` will
+  silently look like an empty floor rather than a clear error.
+
+
+## Running on Kubernetes (bonus, via kind)
+ 
+Manifests are in `k8s/` (`deployment.yaml`, `service.yaml`). `replicas: 1` and
+`strategy: Recreate` are deliberate — see "Known limitations" below.
+ 
+```
+kind create cluster --name floor-control
+docker build -t floor_control:latest .
+kind load docker-image floor_control:latest --name floor-control
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl port-forward service/floor-control 8080:8080
+```
+ 
+The API is then reachable at `http://localhost:8080`, same as with plain Docker.
 
 ## Tests
 
