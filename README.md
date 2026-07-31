@@ -116,6 +116,7 @@ curl http://localhost:8080/groups/group-alpha/floor/history
 - **Process restart policy is `:temporary`.** Since state is in-memory only, restarting
   a crashed process would just come back empty, which would misrepresent the floor as
   free. Not auto-restarting is the more honest behavior.
+- GET does not distinguish "never used" from "currently empty." GET /groups/:id/floor returns 200 with a null holder for a group that has never had any activity, the same as for a group that's simply empty right now — there's no separate registry of known groups to tell the two apart. A typo in groupId will silently look like an empty floor rather than a clear error.
 
 ## Tests
 
