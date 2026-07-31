@@ -5,9 +5,14 @@ defmodule FloorControl.MixProject do
     [
       app: :floor_control,
       version: "0.1.0",
-      elixir: "~> 1.20",
+      elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
-      deps: deps()
+      deps: deps(),
+      releases: [
+        floor_control: [
+          include_executables_for: [:unix]
+        ]
+      ]
     ]
   end
 

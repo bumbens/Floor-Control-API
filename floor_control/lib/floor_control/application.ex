@@ -7,10 +7,12 @@ defmodule FloorControl.Application do
 
   @impl true
   def start(_type, _args) do
+
+    port = String.to_integer(System.get_env("PORT") || "8080")
     children = [
       {Registry, keys: :unique, name: FloorRegistry},
       {DynamicSupervisor, name: FloorSupervisor, strategy: :one_for_one},
-      {Bandit, plug: FloorControl.Router, port: 8080}
+      {Bandit, plug: FloorControl.Router, port: port}
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html
