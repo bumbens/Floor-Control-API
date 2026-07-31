@@ -103,7 +103,6 @@ defmodule FloorControl.Router do
         message: "Invalid group_id format"
       })
     else
-
       case Registry.lookup(FloorRegistry, group_id) do
         [] ->
           send_json(conn, 403, %{

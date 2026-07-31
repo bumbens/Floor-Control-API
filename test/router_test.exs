@@ -38,7 +38,8 @@ defmodule FloorControl.RouterTest do
   test "POST with non-integer priority returns 400" do
     group_id = "http-test-#{System.unique_integer([:positive])}"
 
-    conn = call_router(:post, "/groups/#{group_id}/floor", %{"userId" => "alice", "priority" => "high"})
+    conn =
+      call_router(:post, "/groups/#{group_id}/floor", %{"userId" => "alice", "priority" => "high"})
 
     assert conn.status == 400
   end
@@ -128,6 +129,17 @@ defmodule FloorControl.RouterTest do
     assert body["message"] =~ "Floor is currently held by alice"
   end
 
+  test "POST returns 409 when priority equals current holder's" do
+    group_id = "http-test-#{System.unique_integer([:positive])}"
+    call_router(:post, "/groups/#{group_id}/floor", %{"userId" => "alice", "priority" => 5})
+
+    conn =
+      call_router(:post, "/groups/#{group_id}/floor", %{"userId" => "bob", "priority" => 5})
+
+    assert conn.status == 409
+    assert Jason.decode!(conn.resp_body)["message"] =~ "Floor is currently held by alice"
+  end
+
   test "POST returns 404 for unrecognized route" do
     conn = call_router(:post, "/groups/somegroup/unknownroute", %{"userId" => "alice"})
 
@@ -151,5 +163,34 @@ defmodule FloorControl.RouterTest do
     assert length(body["history"]) == 2
     assert Enum.at(body["history"], 0)["user_id"] == "bob"
     assert Enum.at(body["history"], 1)["user_id"] == "alice"
+  end
+
+  test "two groups hold independent floor state" do
+    group_a = "http-test-a-#{System.unique_integer([:positive])}"
+    group_b = "http-test-b-#{System.unique_integer([:positive])}"
+
+    assert call_router(:post, "/groups/#{group_a}/floor", %{"userId" => "alice"}).status == 200
+    assert call_router(:post, "/groups/#{group_b}/floor", %{"userId" => "bob"}).status == 200
+
+    holder_a = Jason.decode!(call_router(:get, "/groups/#{group_a}/floor").resp_body)
+    holder_b = Jason.decode!(call_router(:get, "/groups/#{group_b}/floor").resp_body)
+
+    assert holder_a["holder"] == "alice"
+    assert holder_b["holder"] == "bob"
+  end
+
+  test "POST preempts current holder when priority is higher" do
+    group_id = "http-test-#{System.unique_integer([:positive])}"
+
+    call_router(:post, "/groups/#{group_id}/floor", %{"userId" => "alice", "priority" => 3})
+
+    conn =
+      call_router(:post, "/groups/#{group_id}/floor", %{"userId" => "bob", "priority" => 5})
+
+    assert conn.status == 200
+
+    body = Jason.decode!(call_router(:get, "/groups/#{group_id}/floor").resp_body)
+    assert body["holder"] == "bob"
+    assert body["priority"] == 5
   end
 end

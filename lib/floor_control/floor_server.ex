@@ -77,7 +77,14 @@ defmodule FloorControl.FloorServer do
     {:reply, :ok, grant_floor(state, user_id, priority)}
   end
 
-  # Obtain, case 2: floor is held, but the new priority is higher than the
+  # Obtain, case 2: floor is held, but the requester is the current holder -> renew it
+  @impl true
+  def handle_call({:obtain, user_id, priority}, _from, %{holder: user_id} = state)
+      when is_integer(priority) do
+    {:reply, :ok, grant_floor(state, user_id, priority)}
+  end
+
+  # Obtain, case 3: floor is held, but the new priority is higher than the
   # current holder's -> the requester takes the floor.
 
   @impl true
@@ -86,7 +93,7 @@ defmodule FloorControl.FloorServer do
     {:reply, :ok, grant_floor(state, user_id, priority)}
   end
 
-  # Obtain, case 3 (catch-all): floor is held and the new priority is not
+  # Obtain, case 4 (catch-all): floor is held and the new priority is not
   # high enough -> deny the request, state stays unchanged.
   @impl true
   def handle_call({:obtain, _user_id, _priority}, _from, state) do

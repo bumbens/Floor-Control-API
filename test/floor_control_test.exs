@@ -27,6 +27,12 @@ defmodule FloorControlTest do
     assert state.holder == "jane"
   end
 
+  test "equal priority does not preempt current holder", %{server: server} do
+    assert FloorServer.obtain(server, "john", 5) == :ok
+    assert FloorServer.obtain(server, "jane", 5) == {:error, :conflict, "john"}
+    assert FloorServer.get_holder(server).holder == "john"
+  end
+
   test "getting the current holder", %{server: server} do
     assert FloorServer.obtain(server, "john", 3) == :ok
     state = FloorServer.get_holder(server)
@@ -55,15 +61,31 @@ defmodule FloorControlTest do
     assert Enum.at(history, 1).user_id == "john"
   end
 
+  test "two different groups coexist independently" do
+    {:ok, pid_a} = FloorServer.ensure_started("group-a-#{System.unique_integer([:positive])}")
+    {:ok, pid_b} = FloorServer.ensure_started("group-b-#{System.unique_integer([:positive])}")
+
+    assert pid_a != pid_b
+  end
+
   test "obtain with non-integer priority is always rejected, even on an empty floor", %{
     server: server
   } do
     assert FloorServer.obtain(server, "alice", "not a number") == {:error, :conflict, nil}
   end
 
+  test "same user can renew the floor while holding it", %{server: server} do
+    assert FloorServer.obtain(server, "john", 3) == :ok
+    assert FloorServer.obtain(server, "john", 3) == :ok
+
+    state = FloorServer.get_holder(server)
+    assert state.holder == "john"
+    assert state.priority == 3
+  end
+
   describe "floor timeout" do
-    # These tests run with a short timeout so they don't wait 30s. They are in a
-    # sync test module, so overriding the app env doesn't race with other tests.
+    # These tests run with a short timeout so they don't wait 30s.
+    # More comments in this section are provided for clarity since the timing logic is harder to follow.
     setup do
       Application.put_env(:floor_control, :floor_timeout_ms, 200)
       on_exit(fn -> Application.delete_env(:floor_control, :floor_timeout_ms) end)
@@ -91,6 +113,21 @@ defmodule FloorControlTest do
       assert FloorServer.get_holder(server).holder == "john"
 
       # And the grant's own timer still auto-releases it eventually.
+      Process.sleep(150)
+      assert FloorServer.get_holder(server).holder == nil
+    end
+
+    test "renewing the floor resets the timeout", %{server: server} do
+      # john's grant schedules a timer for t=200ms, he renews at ~t=100ms.
+      assert FloorServer.obtain(server, "john", 0) == :ok
+      Process.sleep(100)
+      assert FloorServer.obtain(server, "john", 0) == :ok
+
+      # At ~t=250ms the first timer has fired, but john's renewed grant is still active.
+      Process.sleep(150)
+      assert FloorServer.get_holder(server).holder == "john"
+
+      # And the renewed grant's own timer still auto-releases it eventually.
       Process.sleep(150)
       assert FloorServer.get_holder(server).holder == nil
     end
