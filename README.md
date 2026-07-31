@@ -12,7 +12,9 @@ automatic floor timeout, audit history, CI, and Kubernetes deployment).
 ## Architecture
 
 - One Elixir `GenServer` process per group (`FloorControl.FloorServer`), holding the
-  floor state (`holder`, `priority`, `history`) for that group only. Requests to obtain
+  floor state (`holder`, `priority`, `history`, `timeout_token`) for that group only.
+  `timeout_token` is a unique reference identifying the current grant, so a stale
+  auto-release timer from an earlier grant can never release a later one. Requests to obtain
   or release the floor are messages to that process, so they are serialized by the
   process's own mailbox - no explicit locks are needed to avoid race conditions.
 - `Registry` maps a `group_id` to its process; `DynamicSupervisor` creates a process for
@@ -87,7 +89,9 @@ curl http://localhost:8080/groups/group-alpha/floor/history
 ## Bonus features implemented
 
 - **Floor timeout** - the floor is automatically released 30 seconds after being
-  obtained, unless released manually first.
+  obtained, unless released manually first. The duration is configurable via
+  `config :floor_control, :floor_timeout_ms` (defaults to 30 000 ms); tests use
+  this to shorten it.
 - **List floor holder** - `GET /groups/:groupId/floor` returns the current holder and
   priority for a group.
 - **Prioritized request** - `POST .../floor` accepts an optional `priority` field: a
@@ -132,7 +136,7 @@ curl http://localhost:8080/groups/group-alpha/floor/history
 ## Running on Kubernetes (bonus, via kind)
  
 Manifests are in `k8s/` (`deployment.yaml`, `service.yaml`). `replicas: 1` and
-`strategy: Recreate` are deliberate — see "Known limitations" below.
+`strategy: Recreate` are deliberate — see "Known limitations" above.
  
 ```
 kind create cluster --name floor-control
