@@ -2,7 +2,7 @@ openapi: 3.0.0
 info:
   title: Floor Control API
   description: An API for managing a "floor" in a push-to-talk radio group system.
-  version: 1.1.0
+  version: 1.2.0
 servers:
   - url: http://localhost:8080
     description: Local dev server
@@ -11,7 +11,7 @@ paths:
   /groups/{groupId}/floor:
     post:
       summary: Obtain the Floor (Push to Talk)
-      description: Allows a user to request and obtain the "floor" for a specified radio group. Only one user can hold the floor at a time. A higher-priority request preempts the current holder.
+      description: Allows a user to request and obtain the "floor" for a specified radio group. Only one user can hold the floor at a time. A higher-priority request preempts the current holder. The current holder can call this again to renew the floor, which resets the auto-release timeout. If not released manually, the floor is automatically released after a timeout (30 seconds by default).
       operationId: obtainFloor
       tags:
         - Floor Control
@@ -42,7 +42,7 @@ paths:
                     type: string
                     example: "Floor obtained by user-456 for group group-alpha-123"
         '400':
-          description: Bad Request - Missing or invalid userId, or non-integer priority.
+          description: Bad Request - Missing or invalid userId, or non-integer priority, or invalid groupId format.
           content:
             application/json:
               schema:
@@ -126,6 +126,14 @@ paths:
                   message:
                     type: string
                     example: "Floor released by user-456 for group group-alpha-123"
+        '400':
+          description: Bad Request - Invalid groupId format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Invalid group_id format"
         '403':
           description: Forbidden - The requesting user does not hold the floor (including when no one currently holds it).
           content:
@@ -184,7 +192,9 @@ components:
           description: >
             Optional priority for the request (bonus feature). Defaults to 0 if omitted.
             A request with a higher priority than the current holder's preempts the
-            floor; equal priority does not preempt.
+            floor; equal priority does not preempt. This applies to other users only:
+            the current holder can always re-obtain (renew) the floor regardless of
+            priority.
           example: 5
           default: 0
 
