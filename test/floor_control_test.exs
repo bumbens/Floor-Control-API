@@ -60,4 +60,50 @@ defmodule FloorControlTest do
   } do
     assert FloorServer.obtain(server, "alice", "not a number") == {:error, :conflict, nil}
   end
+
+  describe "floor timeout" do
+    # These tests run with a short timeout so they don't wait 30s. They are in a
+    # sync test module, so overriding the app env doesn't race with other tests.
+    setup do
+      Application.put_env(:floor_control, :floor_timeout_ms, 200)
+      on_exit(fn -> Application.delete_env(:floor_control, :floor_timeout_ms) end)
+      :ok
+    end
+
+    test "floor is auto-released after the timeout", %{server: server} do
+      assert FloorServer.obtain(server, "john", 0) == :ok
+      Process.sleep(300)
+      assert FloorServer.get_holder(server).holder == nil
+    end
+
+    test "stale timer from a previous grant does not release a later grant", %{server: server} do
+      # First grant schedules a timer that will fire at t=200ms.
+      assert FloorServer.obtain(server, "john", 0) == :ok
+      assert FloorServer.release(server, "john") == :ok
+
+      # Same user re-obtains at ~t=100ms; this grant's own timer fires at ~t=300ms.
+      Process.sleep(100)
+      assert FloorServer.obtain(server, "john", 0) == :ok
+
+      # At ~t=250ms the first (stale) timer has fired, the new one has not.
+      # The floor must still be held - the stale timer must be ignored.
+      Process.sleep(150)
+      assert FloorServer.get_holder(server).holder == "john"
+
+      # And the grant's own timer still auto-releases it eventually.
+      Process.sleep(150)
+      assert FloorServer.get_holder(server).holder == nil
+    end
+
+    test "stale timer from a preempted grant does not release the preemptor", %{server: server} do
+      # john's grant schedules a timer for t=200ms, jane preempts at ~t=100ms.
+      assert FloorServer.obtain(server, "john", 0) == :ok
+      Process.sleep(100)
+      assert FloorServer.obtain(server, "jane", 5) == :ok
+
+      # At ~t=250ms john's stale timer has fired - jane must still hold the floor.
+      Process.sleep(150)
+      assert FloorServer.get_holder(server).holder == "jane"
+    end
+  end
 end

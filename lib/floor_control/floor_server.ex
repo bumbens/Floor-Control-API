@@ -1,6 +1,10 @@
 defmodule FloorControl.FloorServer do
   use GenServer
 
+  # Default time (ms) after which the floor is auto-released (bonus feature).
+  # Configurable via `config :floor_control, :floor_timeout_ms` (used by tests).
+  @default_floor_timeout_ms 30_000
+
   # --- Client API ---
 
   # Starts a new FloorServer process for one specific group, registered under `name`
@@ -50,6 +54,7 @@ defmodule FloorControl.FloorServer do
   end
 
   # Gets the current holder of the floor
+  @spec get_holder(atom() | pid() | {atom(), any()} | {:via, atom(), any()}) :: any()
   def get_holder(server) do
     GenServer.call(server, :get_holder)
   end
@@ -62,18 +67,14 @@ defmodule FloorControl.FloorServer do
 
   @impl true
   def init(_) do
-    {:ok, %{holder: nil, priority: 0, history: []}}
+    {:ok, %{holder: nil, priority: 0, history: [], timeout_token: nil}}
   end
 
   # Obtain, case 1: floor is currently free -> the requester always gets it.
   @impl true
   def handle_call({:obtain, user_id, priority}, _from, %{holder: nil} = state)
       when is_integer(priority) do
-    event = %{user_id: user_id, priority: priority, obtained_at: DateTime.utc_now()}
-    new_state = %{holder: user_id, priority: priority, history: [event | state.history]}
-    # Set a timeout to automatically release the floor after 30 seconds (bonus feature).
-    Process.send_after(self(), {:timeout, user_id}, 30_000)
-    {:reply, :ok, new_state}
+    {:reply, :ok, grant_floor(state, user_id, priority)}
   end
 
   # Obtain, case 2: floor is held, but the new priority is higher than the
@@ -82,11 +83,7 @@ defmodule FloorControl.FloorServer do
   @impl true
   def handle_call({:obtain, user_id, priority}, _from, %{priority: current} = state)
       when is_integer(priority) and priority > current do
-    event = %{user_id: user_id, priority: priority, obtained_at: DateTime.utc_now()}
-    new_state = %{holder: user_id, priority: priority, history: [event | state.history]}
-    # Set a timeout to automatically release the floor after 30 seconds (bonus feature).
-    Process.send_after(self(), {:timeout, user_id}, 30_000)
-    {:reply, :ok, new_state}
+    {:reply, :ok, grant_floor(state, user_id, priority)}
   end
 
   # Obtain, case 3 (catch-all): floor is held and the new priority is not
@@ -99,8 +96,7 @@ defmodule FloorControl.FloorServer do
   # Release, case 1: the requesting user matches the current holder -> release succeeds.
   @impl true
   def handle_call({:release, user_id}, _from, %{holder: user_id} = state) do
-    new_state = %{holder: nil, priority: 0, history: state.history}
-    {:reply, :ok, new_state}
+    {:reply, :ok, %{state | holder: nil, priority: 0, timeout_token: nil}}
   end
 
   # Release, case 2 (catch-all): the requesting user does not hold the floor -> forbidden.
@@ -120,15 +116,36 @@ defmodule FloorControl.FloorServer do
     {:reply, state.history, state}
   end
 
-  # Handle timeout messages: if the timeout is for the current holder, release the floor.
+  # Handle timeout messages: the token identifies the exact grant the timer was
+  # scheduled for. It only matches if that grant is still the active one, so a
+  # stale timer (from a grant that was since released or preempted) can never
+  # release the floor for a later grant - even by the same user.
   @impl true
-  def handle_info({:timeout, user_id}, %{holder: user_id} = state) do
-    {:noreply, %{holder: nil, priority: 0, history: state.history}}
+  def handle_info({:timeout, token}, %{timeout_token: token} = state) do
+    {:noreply, %{state | holder: nil, priority: 0, timeout_token: nil}}
   end
 
-  # Handle timeout messages: if the timeout is for a user that is not the current holder, ignore it.
+  # Stale timeout from a previous grant -> ignore it.
   @impl true
-  def handle_info({:timeout, _user_id}, state) do
+  def handle_info({:timeout, _token}, state) do
     {:noreply, state}
+  end
+
+  # --- Helpers ---
+
+  # Gives the floor to `user_id`, records the grant in the history, and schedules
+  # the auto-release timeout for this specific grant (bonus feature).
+  defp grant_floor(state, user_id, priority) do
+    event = %{user_id: user_id, priority: priority, obtained_at: DateTime.utc_now()}
+    token = make_ref()
+    timeout_ms = Application.get_env(:floor_control, :floor_timeout_ms, @default_floor_timeout_ms)
+    Process.send_after(self(), {:timeout, token}, timeout_ms)
+
+    %{
+      holder: user_id,
+      priority: priority,
+      history: [event | state.history],
+      timeout_token: token
+    }
   end
 end

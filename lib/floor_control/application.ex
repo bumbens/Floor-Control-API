@@ -9,14 +9,20 @@ defmodule FloorControl.Application do
   def start(_type, _args) do
 
     port = String.to_integer(System.get_env("PORT") || "8080")
-    children = [
+
+    base_children = [
       {Registry, keys: :unique, name: FloorRegistry},
-      {DynamicSupervisor, name: FloorSupervisor, strategy: :one_for_one},
-      {Bandit, plug: FloorControl.Router, port: port}
+      {DynamicSupervisor, name: FloorSupervisor, strategy: :one_for_one}
     ]
 
-    # See https://hexdocs.pm/elixir/Supervisor.html
-    # for other strategies and supported options
+    children =
+      if Application.get_env(:floor_control, :start_server, true) do
+        base_children ++ [{Bandit, plug: FloorControl.Router, port: port}]
+      else
+        base_children
+      end
+
+
     opts = [strategy: :one_for_one, name: FloorControl.Supervisor]
     Supervisor.start_link(children, opts)
   end
